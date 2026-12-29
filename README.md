@@ -1,0 +1,60 @@
+# dfmpd-source-ytdlp
+
+DFMPDの明示URL向けSource/Metadataコネクタ。yt-dlpは独立した子プロセスとして
+使い、短命の配信URLとHTTP headersはprivate Descriptorだけで渡す。
+Sourceインスタンスごとにcookieファイルを分け、アカウントを独立させられる。
+
+必要: Linux、Go（go.mod参照）、yt-dlp。対象サイトが要求するJS runtime等は
+yt-dlp側の導入要件を満たすこと。TLS検証を無効化する引数は渡さない。
+
+```sh
+GOWORK=off go build -o dfmpd-source-ytdlp ./cmd/dfmpd-source-ytdlp
+GOWORK=off go test ./...
+```
+
+新SDKは未公開のため開発版は兄弟SDKへのreplaceを使う。Githubリポジトリは未作成。
+stdioはconnector v2。Sourceはsearch/browse（単一URL）/import/resolve、Metadataはget。
+通常検索・関連動画・リモートPlaylist展開・ダウンロード保存は初版の対象外。
+Queueはcanonical public webpage URLをSource内の項目IDとして保持し、配信URLを保存しない。
+再生直前に再抽出する。変更操作や抽出の自動再送は行わない。
+
+```toml
+# plugins.toml
+[implementations.video]
+kind = "connector"
+executable = "/absolute/bin/dfmpd-source-ytdlp"
+expected_name = "dfmpd-source-ytdlp"
+[implementations.video.categories]
+source = 1
+metadata = 1
+[instances.videos]
+implementation = "video"
+config = "videos.toml"
+```
+
+```toml
+# videos.toml (0600)
+executable = "yt-dlp"
+# 省略時はyoutube.com/www.youtube.com/m.youtube.com/youtu.be
+allowed_hosts = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"]
+# 必要な場合だけ明示指定。browser cookieを自動取得しない。
+# cookie_file = "/absolute/private/account.cookies.txt"
+```
+
+daemon設定のconnectorsにvideosを追加する。cookieファイルは通常ファイル0600。
+パスだけを設定し、cookie本文やログイン情報をargv・public IPC・ログへ渡さない。
+秘密付きURLをIdentityに登録しない。URLのuserinfoや明らかな認証クエリは拒否する。
+allowed_hostsは明示的な閲覧元の制限であり、yt-dlpや対象サイトをsandbox化するものではない。
+
+```sh
+dfmpc play-url videos 'https://www.youtube.com/watch?v=VIDEO_ID'
+```
+
+単一の音声/映像ストリームを優先する。最高画質の分離DASH/複数入力は未対応で、
+取得できない場合はエラー。抽出は8秒・stdout 4 MiB・同時2件の上限。
+ネットワークやサイトのchallengeで期限を超える場合がある。ブラウザー認証の更新は明示操作。
+子プロセスgroupを回収し、遅延応答を再利用しない。SIGKILLされたコネクタや
+groupから離脱した子/停止しないカーネル処理の保証限界はDaemonと同じ。
+
+テストでは提供された/利用許可のある素材または生成した映像を使う。
+通常テストは実サイトへアクセスしない。
