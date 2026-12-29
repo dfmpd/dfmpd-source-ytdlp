@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dfmpd/dfmpd-sdk/media"
@@ -26,10 +27,13 @@ type Settings struct {
 	CookieFile   string   `json:"cookie_file,omitempty"`
 }
 type Client struct {
-	settings Settings
-	lifetime context.Context
-	cancel   context.CancelFunc
-	gate     chan struct{}
+	metadataMu    sync.Mutex
+	metadataCache map[media.Reference]cachedMetadata
+	metadataOrder []media.Reference
+	settings      Settings
+	lifetime      context.Context
+	cancel        context.CancelFunc
+	gate          chan struct{}
 }
 type extracted struct {
 	ID         string            `json:"id"`
@@ -74,9 +78,16 @@ func New(s Settings) (*Client, error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{settings: s, lifetime: ctx, cancel: cancel, gate: make(chan struct{}, 2)}, nil
+	return &Client{metadataCache: map[media.Reference]cachedMetadata{}, settings: s, lifetime: ctx, cancel: cancel, gate: make(chan struct{}, 2)}, nil
 }
-func (c *Client) Close(context.Context) error { c.cancel(); return nil }
+func (c *Client) Close(context.Context) error {
+	c.cancel()
+	c.metadataMu.Lock()
+	defer c.metadataMu.Unlock()
+	c.metadataCache = map[media.Reference]cachedMetadata{}
+	c.metadataOrder = nil
+	return nil
+}
 
 func (c *Client) publicURI(raw string) bool {
 	if len(raw) == 0 || len(raw) > 2048 {
@@ -159,6 +170,7 @@ func (c *Client) Import(ctx context.Context, q source.ImportQuery) (source.Item,
 		return source.Item{}, e
 	}
 	d := document(q.InstanceID, v)
+	c.remember(d)
 	return source.Item{Reference: d.Subject, Metadata: d}, nil
 }
 func (c *Client) Search(ctx context.Context, q source.Query) (source.Page, error) {
@@ -187,9 +199,23 @@ func (c *Client) Resolve(ctx context.Context, r media.Reference) (source.Descrip
 	if d.Subject != r {
 		return source.Descriptor{}, fail(protocol.Unavailable, "media identity changed")
 	}
+	c.remember(d)
 	return source.Descriptor{Subject: r, Kind: "http", Location: v.URL, Headers: v.Headers, Metadata: d}, nil
 }
 func (c *Client) Get(ctx context.Context, r media.Reference) (metadata.Document, error) {
+	if e := ctx.Err(); e != nil {
+		return metadata.Document{}, e
+	}
+	if c.lifetime.Err() != nil {
+		return metadata.Document{}, fail(protocol.Unavailable, "yt-dlp connector is closed")
+	}
+	c.metadataMu.Lock()
+	cached, ok := c.metadataCache[r]
+	c.metadataMu.Unlock()
+	if ok && time.Now().Before(cached.expires) {
+		return copyDocument(cached.document), nil
+	}
+
 	if r.Kind != "track" {
 		return metadata.Document{}, fail(protocol.Unsupported, "unsupported information subject")
 	}
@@ -201,6 +227,7 @@ func (c *Client) Get(ctx context.Context, r media.Reference) (metadata.Document,
 	if d.Subject != r {
 		return metadata.Document{}, fail(protocol.Unavailable, "media identity changed")
 	}
+	c.remember(d)
 	return d, nil
 }
 func Open(ctx context.Context, raw json.RawMessage) (*protocol.Backend, error) {
@@ -216,4 +243,33 @@ func Open(ctx context.Context, raw json.RawMessage) (*protocol.Backend, error) {
 	source.Register(b, c)
 	metadata.Register(b, c)
 	return b, nil
+}
+
+type cachedMetadata struct {
+	document metadata.Document
+	expires  time.Time
+}
+
+func copyDocument(d metadata.Document) metadata.Document {
+	data, _ := json.Marshal(d)
+	var copy metadata.Document
+	_ = json.Unmarshal(data, &copy)
+	return copy
+}
+
+// Retain only public metadata, never extracted stream URLs/headers/cookies.
+func (c *Client) remember(d metadata.Document) {
+	c.metadataMu.Lock()
+	defer c.metadataMu.Unlock()
+	if c.lifetime.Err() != nil {
+		return
+	}
+	if _, ok := c.metadataCache[d.Subject]; !ok {
+		if len(c.metadataOrder) >= 64 {
+			delete(c.metadataCache, c.metadataOrder[0])
+			c.metadataOrder = c.metadataOrder[1:]
+		}
+		c.metadataOrder = append(c.metadataOrder, d.Subject)
+	}
+	c.metadataCache[d.Subject] = cachedMetadata{copyDocument(d), time.Now().Add(5 * time.Minute)}
 }

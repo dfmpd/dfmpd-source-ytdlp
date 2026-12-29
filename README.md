@@ -58,3 +58,11 @@ groupから離脱した子/停止しないカーネル処理の保証限界はDa
 
 テストでは提供された/利用許可のある素材または生成した映像を使う。
 通常テストは実サイトへアクセスしない。
+
+Public metadata is cached separately for five minutes / at most 64 references;
+stream URLs and auth headers are never retained in that metadata cache. Resolve
+always performs fresh extraction. Actual YouTube extraction and Core -> mpv null
+video decoding/controls/Queue/cleanup passed using a music-free public test video.
+Ordinary tests stay offline; opt in with DFMPD_YTDLP_TEST_URL for extraction-only
+or Core/contrib/development/youtube-e2e.py --url for full decoding. No account cookies
+were imported automatically, and private diagnostics stay suppressed.
