@@ -12,7 +12,7 @@ GOWORK=off go build -o dfmpd-source-ytdlp ./cmd/dfmpd-source-ytdlp
 GOWORK=off go test ./...
 ```
 
-新SDKは未公開のため開発版は兄弟SDKへのreplaceを使う。Githubリポジトリは未作成。
+新SDKは未公開のため開発版は兄弟SDKへのreplaceを使う。公開リポジトリ: https://github.com/dfmpd/dfmpd-source-ytdlp 。
 stdioはconnector v2。Sourceはsearch/browse（単一URL）/import/resolve、Metadataはget。
 通常検索・関連動画・リモートPlaylist展開・ダウンロード保存は初版の対象外。
 Queueはcanonical public webpage URLをSource内の項目IDとして保持し、配信URLを保存しない。
@@ -66,3 +66,19 @@ video decoding/controls/Queue/cleanup passed using a music-free public test vide
 Ordinary tests stay offline; opt in with DFMPD_YTDLP_TEST_URL for extraction-only
 or Core/contrib/development/youtube-e2e.py --url for full decoding. No account cookies
 were imported automatically, and private diagnostics stay suppressed.
+
+## License
+
+DFMPD-authored software in this repository is licensed under the
+GNU Affero General Public License, version 3 or (at your option) any later
+version (`AGPL-3.0-or-later`). See [LICENSE](LICENSE) for the version 3 text.
+
+Third-party software and materials retain their own licenses. Running an
+external program does not relicense it under this repository's license.
+
+New standalone documentation is intended to use
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) and must carry
+an explicit license notice. This policy does not retroactively relicense
+existing documentation; files without a separate notice retain this
+repository's existing license. Source code and code examples remain under
+`AGPL-3.0-or-later` unless explicitly stated otherwise.
