@@ -14,7 +14,7 @@ GOWORK=off go build -o dfmpd-source-ytdlp ./cmd/dfmpd-source-ytdlp
 GOWORK=off go test ./...
 ```
 
-新SDKは未公開のため開発版は兄弟SDKへのreplaceを使う。公開リポジトリ: https://github.com/dfmpd/dfmpd-source-ytdlp 。
+公開SDK `v0.0.0-20261230133754-df96cfdf902a` を使い、兄弟SDKへのreplaceは不要。公開リポジトリ: https://github.com/dfmpd/dfmpd-source-ytdlp 。
 stdioはconnector v2。Sourceはsearch/browse（単一URL）/import/resolve、Metadataはget。
 通常検索・関連動画・リモートPlaylist展開・ダウンロード保存は初版の対象外。
 Queueはcanonical public webpage URLをSource内の項目IDとして保持し、配信URLを保存しない。
