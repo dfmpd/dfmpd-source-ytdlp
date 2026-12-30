@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+
 # dfmpd-source-ytdlp
 
 DFMPDの明示URL向けSource/Metadataコネクタ。yt-dlpは独立した子プロセスとして
